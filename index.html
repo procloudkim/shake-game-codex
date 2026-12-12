@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shake Lab · 흔들어서 커밋</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at top,#252248,transparent 70%),#090a16;color:#faf9ff;font:16px system-ui,sans-serif;text-align:center}
+main{max-width:470px;margin:auto;padding:clamp(16px,5vh,54px) 18px 28px}
+header,nav,section{display:flex;align-items:center;justify-content:space-between}
+header,b,small{font:bold 14px monospace;letter-spacing:1px;color:var(--ink)}
+header{font-size:18px}
+button{cursor:pointer;touch-action:manipulation;border:0;color:inherit;background:none;font:bold 14px system-ui;border-radius:12px;min-height:44px}
+#sensor{border:1px solid #565373;color:white;padding:0 12px}
+nav{margin:18px 0 24px;background:#0c0d20;border-radius:14px;padding:4px}
+nav button{flex:1;color:#bbb9d3}
+[aria-pressed=true]{color:var(--ink);background:#302f4e}
+h1{font-size:clamp(25px,7vw,32px);letter-spacing:-1px;margin:0}
+p{font-size:14px;color:#cccbe0;margin:8px 0 16px}
+canvas{display:block;width:100%;border:1px solid #484367;border-radius:20px;background:#12132a}
+section{margin:18px 0 8px}
+progress{display:block;width:100%;height:14px;border:0;border-radius:8px;background:#30304b;overflow:hidden;accent-color:var(--ink)}
+progress::-webkit-progress-bar{background:#30304b}
+progress::-webkit-progress-value{background:var(--ink)}
+#tap,#copy{width:100%;margin:20px 0 10px;background:var(--ink);color:#111225;font-size:20px;min-height:60px;box-shadow:0 5px 0 color-mix(in srgb,var(--ink) 55%,black)}
+button:active{transform:translateY(3px)}
+#status{margin:10px 0;color:#c3bfd9;font-size:13px}
+textarea{margin-top:16px;width:100%;resize:none;background:#16162d;color:white;border:1px solid var(--ink);border-radius:12px;padding:12px;font:15px monospace}
+#copy{margin-top:6px}
+</style>
+<main>
+<header>⚡ SHAKE LAB<button id="sensor">흔들기 켜기</button></header>
+<nav aria-label="게임 선택"><button>01 지진계</button><button>02 엘리베이터</button><button>03 별자리</button></nav>
+<h1></h1><p id="hint"></p>
+<canvas width="800" height="460" aria-hidden="true"></canvas>
+<section><b id="score"></b><small id="percent"></small></section>
+<progress max="10" value="0" aria-label="진행률"></progress>
+<button id="tap">⚡　눌러서 충전</button>
+<div id="result" hidden>
+<textarea aria-label="커밋 메시지" readonly></textarea>
+<button id="copy">메시지 복사</button><button id="reset">다시 플레이 ↻</button>
+</div>
+<p id="status" role="status">폰을 가볍게 흔들거나 버튼을 10번 눌러 보세요.</p>
+</main>
+<script>
+const $=s=>document.querySelector(s)
+const tabs=document.querySelectorAll('nav button')
+const games=[
+ ['커밋 지진계','흔드는 리듬으로 나만의 파형을 기록하세요.','#5ff5ce'],
+ ['야근 탈출 엘리베이터','한 번에 한 층씩, 옥상까지 올라가 퇴근하세요.','#ffbc70'],
+ ['버그 별자리','도망친 버그를 별로 바꿔 밤하늘을 이으세요.','#c2a2ff']
+]
+const runs=[[],[],[]], ctx=$('canvas').getContext('2d')
+ctx.scale(2,2)
+let mode=0, listening=false
+function box(x,y,w,h,color){
+ ctx.fillStyle=color
+ ctx.fillRect(x,y,w,h)
+}
+function line(points,color,width=2){
+ ctx.beginPath()
+ for(const [x,y] of points)ctx.lineTo(x,y)
+ ctx.strokeStyle=color
+ ctx.lineWidth=width
+ ctx.stroke()
+}
+function label(s,x,y,color,size=16){
+ ctx.fillStyle=color
+ ctx.font='bold '+size+'px monospace'
+ ctx.textAlign='center'
+ ctx.fillText(s,x,y)
+}
+function draw(run,ink){
+ const n=run.length
+ const sky=ctx.createLinearGradient(0,0,0,230)
+ sky.addColorStop(0,'#10112b')
+ sky.addColorStop(1,mode===1?'hsl('+(260+9*n)+' 76% 67%)':mode===2?'#493875':'#153c46')
+ box(0,0,400,230,sky)
+ if(mode===0){
+  for(let x=0;x<400;x+=20)box(x,0,1,230,'#ffffff15')
+  for(let y=15;y<230;y+=20)box(0,y,400,1,'#ffffff15')
+  label('● REC   '+String(n).padStart(2,'0')+' / 10',76,30,ink,14)
+  label('SEISMIC LAB',335,30,'#abbaca',13)
+  const wave=[[0,115]]
+  for(let i=0;i<10;i++){
+   const x=i*40, h=run[i]||10+6*Math.sin(i)
+   wave.push([x+7,115],[x+12,115+h*.32],[x+18,115-h],[x+24,115+h*.75],[x+31,115-h*.22],[x+36,115])
+  }
+  line(wave,'#47717c')
+  ctx.shadowBlur=14
+  ctx.shadowColor=ink
+  line(wave.slice(0,n*6+1),ink,3)
+  box(n*39+3,47,2,137,ink)
+  ctx.shadowBlur=0
+  label(n?'PEAK  '+Math.max(...run)+' px':'READY TO RECORD',200,208,ink)
+  return
+ }
+ for(let i=0;i<88;i++)box(i*137%400,i*i*23%219,2,2,'#ffffff8c')
+ if(mode===1){
+  box(305,24,42,42,'#ffeac0')
+  box(298,31,56,28,'#ffeac0')
+  for(let i=0;i<14;i++){
+   const y=64+i*71%82+n*8
+   box(i*30,y,28,180,'#232143')
+   for(let j=0;j<18;j++)if((i+j*7)%5<3)box(i*30+5+j%3*7,y+8+Math.floor(j/3)*12,4,6,'#ffbd81')
+  }
+  if(n<10){
+   for(const x of [155,245])box(x,0,3,60,'#9294b2')
+   box(128,40,144,174,'#13152a')
+   box(137,49,126,156,'#636794')
+   box(144,87,112,118,'#323454')
+   box(199,87,2,118,'#13152a')
+   label('▲ '+(n+1)+'F',200,76,ink,22)
+  }else{
+   box(0,184,400,46,'#191931')
+   label('퇴근 성공!',200,118,ink,30)
+  }
+  return
+ }
+ const stars=run.map((h,i)=>[34+i*37,115+(i%2?1:-1)*h])
+ line(stars,ink)
+ for(const [x,y] of stars){
+  box(x-2,y-9,4,18,'white')
+  box(x-9,y-2,18,4,'white')
+ }
+ if(n<10){
+  const x=34+n*37
+  ;['0100010','0011100','0111110','1101011','0111110','1011101','0100010'].forEach((row,j)=>{
+   for(let k=0;k<7;k++)if(row[k]==='1')box(x-21+k*6,94+j*6,6,6,ink)
+  })
+ }
+ label(n===10?'★ '+nameStars(run):'BUGS LEFT  '+(10-n),200,215,ink)
+}
+function nameStars(run){
+ return ['달빛','은하','새벽'][run[3]%3]+['고래자리','여우자리','토끼자리'][run[8]%3]
+}
+function render(){
+ const run=runs[mode], n=run.length, done=n===10
+ const [title,hint,ink]=games[mode]
+ document.body.style.setProperty('--ink',ink)
+ tabs.forEach((t,i)=>t.setAttribute('aria-pressed',i===mode))
+ $('h1').textContent=title
+ $('#hint').textContent=done?'성공! 커밋 메시지가 완성됐어요.':hint
+ $('#score').textContent=['파형 '+n+' / 10',done?'옥상':(n+1)+'층','별 '+n+' / 10'][mode]
+ $('#percent').textContent=n*10+'%'
+ $('progress').value=n
+ $('#tap').hidden=done
+ $('#tap').textContent=['⚡　파형 기록하기','▲　한 층 올라가기','✦　버그 잡기'][mode]
+ $('#result').hidden=!done
+ if(done){
+  $('textarea').value=['feat: 최대 진폭 '+Math.max(...run)+'px의 커밋 파형 기록','fix: 야근 루프 탈출, 옥상에서 퇴근 완료','fix: 버그 10개를 '+nameStars(run)+'로 변환'][mode]
+  $('#copy').textContent='메시지 복사'
+ }
+ draw(run,ink)
+}
+let last=0
+function hit(){
+ const run=runs[mode]
+ if(run.length===10)return
+ const now=performance.now()
+ run.push(run.length?Math.round(22+56*Math.exp(-(now-last)/530)):48)
+ last=now
+ render()
+ if(run.length===10)$('#copy').focus()
+}
+tabs.forEach((t,i)=>t.onclick=()=>{mode=i;render()})
+$('#tap').onclick=hit
+$('#reset').onclick=()=>{runs[mode]=[];render();$('#tap').focus()}
+$('#copy').onclick=async()=>{
+ try{
+  await navigator.clipboard.writeText($('textarea').value)
+  $('#copy').textContent='복사 완료 ✓'
+ }catch{
+  $('textarea').select()
+  $('#copy').textContent='선택한 글을 직접 복사하세요'
+ }
+}
+let previous, lastShake=-Infinity
+function motion(e){
+ if(document.hidden)return
+ const a=e.accelerationIncludingGravity??e.acceleration
+ if(!a||![a.x,a.y,a.z].every(Number.isFinite))return
+ const before=previous
+ previous=a
+ const now=performance.now()
+ if(before && now-lastShake>260 && Math.hypot(a.x-before.x,a.y-before.y,a.z-before.z)>9){
+  lastShake=now
+  hit()
+ }
+}
+$('#sensor').onclick=async()=>{
+ const button=$('#sensor')
+ button.disabled=true
+ try{
+  if(!listening){
+   const api=window.DeviceMotionEvent
+   if(!api || (api.requestPermission && await api.requestPermission()!=='granted'))throw Error()
+   previous=null
+   window.addEventListener('devicemotion',motion)
+  }else window.removeEventListener('devicemotion',motion)
+  listening=!listening
+  button.textContent=listening?'흔들기 끄기':'흔들기 켜기'
+  $('#status').textContent=listening?'가볍게 흔들어 보세요. 반응이 없으면 버튼을 눌러 주세요.':'버튼으로 플레이할 수 있어요.'
+ }catch{
+  $('#status').textContent='센서에 접근할 수 없어요. 버튼으로 플레이하세요.'
+ }finally{button.disabled=false}
+}
+render()
+</script>
+</html>
